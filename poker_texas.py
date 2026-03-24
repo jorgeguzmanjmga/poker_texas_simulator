@@ -1,22 +1,30 @@
 
 from baraja_poker import generar_baraja, revolver_baraja, robar_cartas
 from evaluar_poker import mejor_mano_jugador, comparar_manos
-from itertools import combinations
+from itertools import combinations, cycle
+import random
+import os
 
 class Partida():
 
-    def __init__(self, jugadores, dealer, ciega_chica=5, ciega_grande=10):
+    def __init__(self, jugadores, ciega_chica=5, ciega_grande=10):
+        
+        # Detalles de configuracion
         self.jugadores = jugadores
-        self.jugador_activos = jugadores.copy()
-        self.dealer = dealer
+        self.dealer = random.choice(jugadores)
         self.ciega_chica = ciega_chica
         self.ciega_grande = ciega_grande
+
+        # Fases de juego
+        self.baraja = revolver_baraja(generar_baraja())
         self.fase = 0
         self.fase_nombre = "Preflop"
         self.fases = {0:"Preflop", 1:"Flop", 2:"Turn", 3:"River"}
         self.comunitarias = []
         self.pot = 0
-        self.baraja = revolver_baraja(generar_baraja())
+        self.apuesta_minima = 0
+        self.ultimo_raise = None
+        
 
     def repartir_cartas(self):
         for jugador in self.jugadores:
@@ -25,6 +33,12 @@ class Partida():
             jugador.recibir_cartas(self.baraja, 1)
 
     def siguiente_fase(self):
+        self.ultimo_raise = None
+        self.apuesta_minima = 0
+        for jugador in self.jugadores:
+            if jugador.activo_ronda:
+                jugador.fase_apuesta = 0
+
         if self.fase == 3:
             print("La partida ya ha terminado")
         else:
@@ -42,26 +56,140 @@ class Partida():
                 manos_posibles.append(list(combo))
             jugador.mejor_mano_cartas, jugador.mejor_mano_valor = mejor_mano_jugador(manos_posibles)
 
+    
     def determinar_ganador(self):
-        ganador = self.jugadores[0]
-        for jugador in self.jugadores[1:]:
-            resultado = comparar_manos(ganador.mejor_mano_valor, jugador.mejor_mano_valor)
-            if resultado is not None and resultado != ganador.mejor_mano_valor:
-                ganador = jugador
+        jugadores_activos = [j for j in self.jugadores if j.activo_ronda]
+        ganadores = [jugadores_activos[0]]
 
-        return ganador
-
-    def determinar_ganador(self):
-        ganadores = []
-        ganadores.append(self.jugadores[0]) # empezamos considerando 1er jugador como ganador
-
-        # iteremos sobre los demás jugadores
-        for jugador in self.jugadores[1:]:
+        for jugador in jugadores_activos[1:]:
             resultado = comparar_manos(ganadores[0].mejor_mano_valor, jugador.mejor_mano_valor)
-            if resultado is None: # empataron, se añadé un ganador
+            if resultado is None:
                 ganadores.append(jugador)
-            elif resultado == jugador.mejor_mano_valor: # hubo mano mejor
+            elif resultado == jugador.mejor_mano_valor:
                 ganadores.clear()
                 ganadores.append(jugador)
-                
+
         return ganadores
+
+
+    def decisiones_posibles(self, jugador):
+        options = ["fold"] # siempre puedes retirarte
+        if jugador.fase_apuesta == self.apuesta_minima:
+            options.append("check") 
+            if jugador.dinero > 0:
+                options.append("raise")
+        else: # este caso sí o sí es cuando la apuesta del jugador es menor a la mínima
+            if jugador.dinero > self.apuesta_minima - jugador.fase_apuesta:
+                options.append("raise")
+                options.append("call")
+            if jugador.dinero == self.apuesta_minima - jugador.fase_apuesta:
+                options.append("call")
+        return options
+    
+    def tomar_decision(self, jugador, options):
+        
+        decision = None
+        while decision not in options:
+            decision = input("¿Qué eliges?").lower()
+        if decision == "fold":
+            jugador.activo_ronda = False
+        elif decision == "check":
+            pass
+        elif decision == "raise":
+            #aca podemos implementar que elija un numero entre la apuesta minima y el máximo que tiene
+            jugador.dinero -=5
+            jugador.fase_apuesta +=5
+            self.pot += 5
+            self.apuesta_minima += 5
+            self.ultimo_raise = jugador
+        elif decision == "call":
+            monto_para_call = self.apuesta_minima - jugador.fase_apuesta
+            jugador.dinero -= monto_para_call
+            jugador.fase_apuesta += monto_para_call
+            self.pot += monto_para_call
+        return decision
+
+    def mostrar_estado(self, jugador_turno, options):
+        os.system('cls' if os.name == 'nt' else 'clear')
+        print(f"CARTAS COMUNITARIAS: {self.comunitarias if self.comunitarias else 'Ninguna'}")
+        print("\nJUGADORES:")
+        for jugador in self.jugadores:
+            estado = "✓" if jugador.activo_ronda else "✗ (fold)"
+            print(f"  {jugador.nombre} {estado} — cartas: {jugador.cartas} | apostado: ${jugador.fase_apuesta} | dinero: ${jugador.dinero}")
+        print(f"Dealer {self.dealer.nombre}")
+        print("\n" + "="*40)
+        print(f"FASE: {self.fase_nombre}")
+        print(f"POT: ${self.pot}")
+        print(f"APUESTA MÍNIMA: ${self.apuesta_minima}")
+        print(f"ÚLTIMO RAISE: {self.ultimo_raise.nombre if self.ultimo_raise else 'Ninguno'}")
+        print(f"\nTURNO: {jugador_turno.nombre}")
+        print(f"OPCIONES: {', '.join(options)}")
+        print("="*40)
+
+    def ronda_apuestas(self):
+        
+        # Identificamos el indice del dealer
+        indice_dealer = self.jugadores.index(self.dealer)
+        
+        # Con base al indice del dealer definimos el primer jugador que debe actuar (según la fase)
+        if self.fase == 0:
+            indice_inicial = (indice_dealer + 3) % len(self.jugadores)
+        else:
+            indice_inicial = (indice_dealer + 1) % len(self.jugadores)
+
+        # Creamos una lista con los mismos jugadores reordenados para que inicie con el correcto
+        orden = self.jugadores[indice_inicial:] + self.jugadores[:indice_inicial]
+        
+        # creamos un objeto ciclo para iterar turno por turno
+        ciclo = cycle(orden)
+        
+        # Dado que es una nueva ronda el ultimo raise debe reestablecerse
+        self.ultimo_raise = None
+
+        # Variable turnos nos servirá para saber en qué momento han participado (tomado decisión) todos
+        turnos = 0
+
+        # Medimos jugadores activos al iniciar la ronda (que tenga sentido con turnos)
+        jugadores_activos = [j for j in self.jugadores if j.activo_ronda]
+        num_activos = len(jugadores_activos)
+        while True:
+            # Empezamos con el jugador que sigue en el ciclo
+            jugador = next(ciclo)
+            
+            # el jugador no está activo, pasamos al siguiente
+            if not jugador.activo_ronda:
+                continue
+
+            # Aumentamos el contador de turnos
+            turnos += 1
+
+            # Primero verificar que todos hayan jugado
+            if turnos > num_activos:
+                # nadie hizo raise
+                if self.ultimo_raise == None: 
+                    return True
+                else: 
+                    # alguien hizo raise, checa que regresó al mismo jugador
+                    if self.ultimo_raise == jugador:
+                        return True    
+            # ya sólo queda un jugador, entonces no tiene caso ronda apuestas 
+            if len(jugadores_activos) == 1: 
+                return False
+            
+            
+            # Calculamos las opciones posibles para el jugador activo
+            options = self.decisiones_posibles(jugador)
+
+            # Usamos la función mostrar estado para visualizar y jugar
+            self.mostrar_estado(jugador, options)
+
+            # Guardamos la decisión tomada
+            decision = self.tomar_decision(jugador, options)
+
+            # Si la decisión es raise hay que actualizar al ultimo raiser
+            if decision == "raise":
+                self.ultimo_raise = jugador
+    
+            
+
+ 
