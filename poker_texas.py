@@ -26,11 +26,40 @@ class Partida():
         self.ultimo_raise = None
         
 
+
     def repartir_cartas(self):
         for jugador in self.jugadores:
             jugador.recibir_cartas(self.baraja, 1)
         for jugador in self.jugadores:
             jugador.recibir_cartas(self.baraja, 1)
+
+    def rol_jugador(self, jugador):
+        indice_dealer = self.jugadores.index(self.dealer)
+        n = len(self.jugadores)
+        roles = {}
+        roles[self.jugadores[indice_dealer % n]] = "(D)"
+        roles[self.jugadores[(indice_dealer + 1) % n]] = "(CC)"
+        roles[self.jugadores[(indice_dealer + 2) % n]] = "(CG)"
+        return roles.get(jugador, "")
+
+    def cobrar_ciegas(self):
+        indice_dealer = self.jugadores.index(self.dealer)
+        n = len(self.jugadores)
+
+        # ciega chica
+        jug_ciega_chica = self.jugadores[(indice_dealer + 1) % n]
+        jug_ciega_chica.fase_apuesta += self.ciega_chica
+        jug_ciega_chica.dinero -= self.ciega_chica
+        
+
+        # ciega grande
+        jug_ciega_grande = self.jugadores[(indice_dealer + 2) % n]
+        jug_ciega_grande.fase_apuesta += self.ciega_grande
+        jug_ciega_grande.dinero -= self.ciega_grande
+
+        self.pot += self.ciega_chica + self.ciega_grande
+        self.apuesta_minima = self.ciega_grande
+
 
     def siguiente_fase(self):
         self.ultimo_raise = None
@@ -96,11 +125,27 @@ class Partida():
         elif decision == "check":
             pass
         elif decision == "raise":
-            #aca podemos implementar que elija un numero entre la apuesta minima y el máximo que tiene
-            jugador.dinero -=5
-            jugador.fase_apuesta +=5
-            self.pot += 5
-            self.apuesta_minima += 5
+            # Cuando hacemos raise primero hacemos lo equivalente a hacer call
+            monto_para_call = self.apuesta_minima - jugador.fase_apuesta
+            jugador.dinero -= monto_para_call
+            jugador.fase_apuesta += monto_para_call
+            self.pot += monto_para_call
+
+            # Luego le preguntamos al jugador, ¿Cuánto quiere aumentar la apuesta?
+            # Debe ser un entero entre 1 y todo el dinero que tiene
+            monto_raise = None
+            while monto_raise is None:
+                try:
+                    monto_raise = int(input(f"¿Cuánto quieres aumentar? min:$1, max:${jugador.dinero} "))
+                    if monto_raise < 1 or monto_raise > jugador.dinero:
+                        monto_raise = None
+                except ValueError:
+                    pass
+                
+            jugador.dinero -= monto_raise
+            jugador.fase_apuesta += monto_raise
+            self.pot += monto_raise
+            self.apuesta_minima += monto_raise
             self.ultimo_raise = jugador
         elif decision == "call":
             monto_para_call = self.apuesta_minima - jugador.fase_apuesta
@@ -108,21 +153,29 @@ class Partida():
             jugador.fase_apuesta += monto_para_call
             self.pot += monto_para_call
         return decision
+    
+    
 
     def mostrar_estado(self, jugador_turno, options):
         os.system('cls' if os.name == 'nt' else 'clear')
         print(f"CARTAS COMUNITARIAS: {self.comunitarias if self.comunitarias else 'Ninguna'}")
         print("\nJUGADORES:")
         for jugador in self.jugadores:
+            rol = self.rol_jugador(jugador)
+            estado = "✓" if jugador.activo_ronda else "✗ (fold)"
+            print(f"  {rol} {jugador.nombre} {estado} — cartas: {jugador.cartas} | apostado: ${jugador.fase_apuesta} | dinero: ${jugador.dinero}")
+
+        """
+        for jugador in self.jugadores:
             estado = "✓" if jugador.activo_ronda else "✗ (fold)"
             print(f"  {jugador.nombre} {estado} — cartas: {jugador.cartas} | apostado: ${jugador.fase_apuesta} | dinero: ${jugador.dinero}")
-        print(f"Dealer {self.dealer.nombre}")
+        """
         print("\n" + "="*40)
         print(f"FASE: {self.fase_nombre}")
         print(f"POT: ${self.pot}")
         print(f"APUESTA MÍNIMA: ${self.apuesta_minima}")
         print(f"ÚLTIMO RAISE: {self.ultimo_raise.nombre if self.ultimo_raise else 'Ninguno'}")
-        print(f"\nTURNO: {jugador_turno.nombre}")
+        print(f"TURNO: {jugador_turno.nombre} — apostado esta fase: ${jugador_turno.fase_apuesta} | para call: ${self.apuesta_minima - jugador_turno.fase_apuesta}")
         print(f"OPCIONES: {', '.join(options)}")
         print("="*40)
 

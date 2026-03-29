@@ -10,6 +10,7 @@ if __name__ == "__main__":
     partida = Partida(jugadores)
 
     partida.repartir_cartas()
+    partida.cobrar_ciegas()
     if partida.ronda_apuestas():
         for i in range(3):
             partida.siguiente_fase()
