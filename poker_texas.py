@@ -100,6 +100,18 @@ class Partida():
 
         return ganadores
 
+    def repartir_ganancias(self, ganadores):
+        # Contamos cuantos ganadores hay
+        num_ganadores = len(ganadores)
+
+        # El pot se dividirá según el número de ganadores
+        ganancia = self.pot // num_ganadores
+
+        # Les damos el dinero a los ganadores
+        for ganador in ganadores:
+            ganador.dinero += ganancia
+
+
 
     def decisiones_posibles(self, jugador):
         options = ["fold"] # siempre puedes retirarte
