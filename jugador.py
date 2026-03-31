@@ -13,6 +13,7 @@ class Jugador():
         self.fase_apuesta = 0 # lo que lleva apostado en la fase activa
         self.activo_juego = True
         self.activo_ronda = True
+        self.prob_victoria = None
         
 
     def recibir_cartas(self, baraja, n=2):

@@ -36,24 +36,49 @@ class Partida():
     def rol_jugador(self, jugador):
         indice_dealer = self.jugadores.index(self.dealer)
         n = len(self.jugadores)
-        roles = {}
-        roles[self.jugadores[indice_dealer % n]] = "(D)"
-        roles[self.jugadores[(indice_dealer + 1) % n]] = "(CC)"
-        roles[self.jugadores[(indice_dealer + 2) % n]] = "(CG)"
-        return roles.get(jugador, "")
+        
+        if n == 2:
+            es_dealer_cc = jugador == self.jugadores[indice_dealer]
+            es_cg = jugador == self.jugadores[(indice_dealer + 1) % n]
+            
+            roles = []
+            if es_dealer_cc:
+                roles.append("D/CC")
+            if es_cg:
+                roles.append("CG")
+        else:
+            es_dealer = jugador == self.jugadores[indice_dealer % n]
+            es_cc = jugador == self.jugadores[(indice_dealer + 1) % n]
+            es_cg = jugador == self.jugadores[(indice_dealer + 2) % n]
+            
+            roles = []
+            if es_dealer:
+                roles.append("D")
+            if es_cc:
+                roles.append("CC")
+            if es_cg:
+                roles.append("CG")
+        
+        return f"({'/'.join(roles)})" if roles else ""
 
     def cobrar_ciegas(self):
         indice_dealer = self.jugadores.index(self.dealer)
         n = len(self.jugadores)
 
+        if n == 2:
+            jug_ciega_chica = self.jugadores[indice_dealer]
+            jug_ciega_grande = self.jugadores[(indice_dealer + 1) % n]
+        else:
+            jug_ciega_chica = self.jugadores[(indice_dealer + 1) % n]
+            jug_ciega_grande = self.jugadores[(indice_dealer + 2) % n]
+
+
         # ciega chica
-        jug_ciega_chica = self.jugadores[(indice_dealer + 1) % n]
         jug_ciega_chica.fase_apuesta += self.ciega_chica
         jug_ciega_chica.dinero -= self.ciega_chica
         
 
         # ciega grande
-        jug_ciega_grande = self.jugadores[(indice_dealer + 2) % n]
         jug_ciega_grande.fase_apuesta += self.ciega_grande
         jug_ciega_grande.dinero -= self.ciega_grande
 
@@ -111,6 +136,47 @@ class Partida():
         for ganador in ganadores:
             ganador.dinero += ganancia
 
+    
+    def eliminar_jugadores(self):
+        for jugador in self.jugadores:
+            if jugador.dinero <= 0:
+                jugador.activo_juego = False
+                print(f"El jugador {jugador.nombre} ha sido eliminado")
+
+    def reiniciar_ronda(self):
+
+        # Reestablecemos jugadores activos para la siguiente ronda
+        for jugador in self.jugadores:
+            if jugador.activo_juego == True:
+                jugador.cartas = []
+                jugador.mejor_mano_cartas = []
+                jugador.mejor_mano_valor = []
+                jugador.fase_apuesta = 0 # lo que lleva apostado en la fase activa
+                jugador.activo_juego = True
+                jugador.activo_ronda = True
+        
+        # Modificamos el dealer
+        
+        # Identificamos el indice del dealer actual
+        indice_dealer = self.jugadores.index(self.dealer)
+        # Asignamos al siguiente jugador
+        for i in range(1, 4):
+            indice_nuevo_dealer = (indice_dealer + i) % len(self.jugadores)
+            self.dealer = self.jugadores[indice_nuevo_dealer]
+            # Si el jugador es activo rompemos el ciclo
+            if self.dealer.activo_juego == True:
+                break
+
+        # Reestablecemos el juego
+        self.jugadores = [j for j in self.jugadores if j.activo_juego]
+        self.baraja = revolver_baraja(generar_baraja())
+        self.fase = 0
+        self.fase_nombre = "Preflop"
+        self.comunitarias = []
+        self.pot = 0
+        self.apuesta_minima = 0
+        self.ultimo_raise = None
+
 
 
     def decisiones_posibles(self, jugador):
@@ -130,6 +196,12 @@ class Partida():
     def tomar_decision(self, jugador, options):
         
         decision = None
+
+        # Si sólo queda un jugador en la ronda, quiero que en automático haga check
+        jugadores_activos = [j for j in self.jugadores if j.activo_ronda]
+        if len(jugadores_activos) == 1:
+            return "check" if "check" in options else "call"
+
         while decision not in options:
             decision = input("¿Qué eliges?").lower()
         if decision == "fold":
@@ -170,23 +242,18 @@ class Partida():
 
     def mostrar_estado(self, jugador_turno, options):
         os.system('cls' if os.name == 'nt' else 'clear')
+        print(f"FASE: {self.fase_nombre}")
+        print(f"POT: ${self.pot}")
+        print(f"APUESTA MÍNIMA: ${self.apuesta_minima}")
+        print(f"ÚLTIMO RAISE: {self.ultimo_raise.nombre if self.ultimo_raise else 'Ninguno'}")
         print(f"CARTAS COMUNITARIAS: {self.comunitarias if self.comunitarias else 'Ninguna'}")
         print("\nJUGADORES:")
         for jugador in self.jugadores:
             rol = self.rol_jugador(jugador)
             estado = "✓" if jugador.activo_ronda else "✗ (fold)"
             print(f"  {rol} {jugador.nombre} {estado} — cartas: {jugador.cartas} | apostado: ${jugador.fase_apuesta} | dinero: ${jugador.dinero}")
-
-        """
-        for jugador in self.jugadores:
-            estado = "✓" if jugador.activo_ronda else "✗ (fold)"
-            print(f"  {jugador.nombre} {estado} — cartas: {jugador.cartas} | apostado: ${jugador.fase_apuesta} | dinero: ${jugador.dinero}")
-        """
         print("\n" + "="*40)
-        print(f"FASE: {self.fase_nombre}")
-        print(f"POT: ${self.pot}")
-        print(f"APUESTA MÍNIMA: ${self.apuesta_minima}")
-        print(f"ÚLTIMO RAISE: {self.ultimo_raise.nombre if self.ultimo_raise else 'Ninguno'}")
+        
         print(f"TURNO: {jugador_turno.nombre} — apostado esta fase: ${jugador_turno.fase_apuesta} | para call: ${self.apuesta_minima - jugador_turno.fase_apuesta}")
         print(f"OPCIONES: {', '.join(options)}")
         print("="*40)
@@ -198,7 +265,10 @@ class Partida():
         
         # Con base al indice del dealer definimos el primer jugador que debe actuar (según la fase)
         if self.fase == 0:
-            indice_inicial = (indice_dealer + 3) % len(self.jugadores)
+            if len(self.jugadores) == 2: # caso particular solo tenemos 2 jugadores, inicia el dealer
+                indice_inicial = indice_dealer  # dealer actúa primero
+            else:
+                indice_inicial = (indice_dealer + 3) % len(self.jugadores)
         else:
             indice_inicial = (indice_dealer + 1) % len(self.jugadores)
 
