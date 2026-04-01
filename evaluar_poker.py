@@ -103,7 +103,7 @@ def evaluar_mano(mano):
             valor_escalera = 5
         else:
             valor_escalera = valores[0]
-        return ("Escalera de color", 9, valor_escalera)
+        return ("Escalera de color", 9, [valor_escalera])
 
     elif es_poker(mano):
         poker = [v for v,c in conteo.items() if c == 4][0]
@@ -123,7 +123,7 @@ def evaluar_mano(mano):
             valor_escalera = 5
         else:
             valor_escalera = valores[0]
-        return ("Escalera", 5, valor_escalera)
+        return ("Escalera", 5, [valor_escalera])
 
     elif es_trio(mano):
         trio = [v for v,c in conteo.items() if c == 3][0]

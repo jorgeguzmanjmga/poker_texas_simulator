@@ -238,25 +238,46 @@ class Partida():
             self.pot += monto_para_call
         return decision
     
-    
-
     def mostrar_estado(self, jugador_turno, options):
         os.system('cls' if os.name == 'nt' else 'clear')
-        print(f"FASE: {self.fase_nombre}")
-        print(f"POT: ${self.pot}")
-        print(f"APUESTA MÍNIMA: ${self.apuesta_minima}")
-        print(f"ÚLTIMO RAISE: {self.ultimo_raise.nombre if self.ultimo_raise else 'Ninguno'}")
-        print(f"CARTAS COMUNITARIAS: {self.comunitarias if self.comunitarias else 'Ninguna'}")
-        print("\nJUGADORES:")
+        
+        # 1. ESTADO DE LA PARTIDA
+        ultimo_raise_str = f"{self.ultimo_raise.nombre} (+${self.apuesta_minima})" if self.ultimo_raise else "Ninguno"
+        print(f"\n{'='*60}")
+        print(f"  FASE: {self.fase_nombre}   |   POT: ${self.pot}   |   ÚLTIMO RAISE: {ultimo_raise_str}")
+        print(f"{'='*60}")
+
+        # 2. CARTAS COMUNITARIAS
+        cartas_mesa = [f"[ {c} ]" for c in self.comunitarias]
+        while len(cartas_mesa) < 5:
+            cartas_mesa.append("[ ?? ]")
+        print(f"\n  MESA: {' '.join(cartas_mesa)}\n")
+
+        # 3. TABLA DE JUGADORES
+        print(f"  {'Nombre':<10} {'Rol':<6} {'Estado':<8} {'Dinero':<8} {'Apostado':<10} {'Call':<6} {'Cartas':<16} {'Win%':<6}")
+        print(f"  {'-'*74}")
         for jugador in self.jugadores:
             rol = self.rol_jugador(jugador)
-            estado = "✓" if jugador.activo_ronda else "✗ (fold)"
-            print(f"  {rol} {jugador.nombre} {estado} — cartas: {jugador.cartas} | apostado: ${jugador.fase_apuesta} | dinero: ${jugador.dinero}")
-        print("\n" + "="*40)
-        
-        print(f"TURNO: {jugador_turno.nombre} — apostado esta fase: ${jugador_turno.fase_apuesta} | para call: ${self.apuesta_minima - jugador_turno.fase_apuesta}")
-        print(f"OPCIONES: {', '.join(options)}")
-        print("="*40)
+            estado = "Activo" if jugador.activo_ronda else "Fold"
+            call = max(0, self.apuesta_minima - jugador.fase_apuesta)
+            cartas = f"[{' '.join(jugador.cartas)}]"
+            win = f"{jugador.prob_victoria:.1%}" if hasattr(jugador, 'prob_victoria') else "-.-%"
+            print(f"  {jugador.nombre:<10} {rol:<6} {estado:<8} ${jugador.dinero:<7} ${jugador.fase_apuesta:<9} ${call:<5} {cartas:<16} {win:<6}")
+        print(f"  {'-'*74}")
+
+        # 4. TURNO ACTUAL
+        print(f"\n{'='*60}")
+        print(f"  TURNO: {jugador_turno.nombre}")
+        print(f"  Opciones:")
+        for i, option in enumerate(options, 1):
+            if option == "call":
+                print(f"    {i}) Call ${self.apuesta_minima - jugador_turno.fase_apuesta}")
+            elif option == "raise":
+                print(f"    {i}) Raise (mín: ${self.apuesta_minima + 1})")
+            else:
+                print(f"    {i}) {option.capitalize()}")
+        print(f"{'='*60}\n")
+
 
     def ronda_apuestas(self):
         

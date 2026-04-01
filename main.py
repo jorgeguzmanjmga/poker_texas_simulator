@@ -1,6 +1,7 @@
 
 from jugador import crear_jugadores
 from poker_texas import Partida
+from simulaciones import simulacion
 
 if __name__ == "__main__":
     nombres = ["Gaby", "Jorge", "Jagger", "Sopa"]
@@ -11,11 +12,16 @@ if __name__ == "__main__":
     partida = Partida(jugadores)
 
     while len(partida.jugadores) > 1:
+        print("Repartiendo cartas...")
         partida.repartir_cartas()
+        # Corremos la simulacion para actualizar probabilidades de victoria
+        simulacion(partida.fase, partida.jugadores, partida.baraja, partida.comunitarias)
         partida.cobrar_ciegas()
         if partida.ronda_apuestas():
             for i in range(3):
                 partida.siguiente_fase()
+                print("Calculando probabilidades...")
+                simulacion(partida.fase, partida.jugadores, partida.baraja, partida.comunitarias)
                 if not partida.ronda_apuestas():
                     break
 
