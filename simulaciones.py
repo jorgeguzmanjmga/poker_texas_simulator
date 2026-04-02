@@ -87,8 +87,9 @@ def simulacion(fase, jugadores, baraja, comunitarias):
 
         # ciclo final, si el jugador está en la lista de ganadores entonces aumenta su contador en 1...
         for jugador in jugadores_activos:
+            num_ganadores = len(ganadores)
             if jugador in ganadores:
-                jugador.victorias_simuladas += 1
+                jugador.victorias_simuladas += 1/num_ganadores
     # cuando salgamos del ciclo calculemos probabilidad como # victorias simuladas entre numero simulaciones (frecuencia)
     for jugador in jugadores_activos:
         jugador.prob_victoria = jugador.victorias_simuladas / n_sim
