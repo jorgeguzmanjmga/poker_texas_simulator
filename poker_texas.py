@@ -4,6 +4,7 @@ from evaluar_poker import mejor_mano_jugador, comparar_manos
 from itertools import combinations, cycle
 import random
 import os
+import time
 
 class Partida():
 
@@ -180,21 +181,65 @@ class Partida():
 
 
     def decisiones_posibles(self, jugador):
+        """
+        Función que te dice que decisiones puedes tomar
+        """
         options = ["fold"] # siempre puedes retirarte
+
+        max_raise = self.maximo_raise()
+        monto_para_call = self.apuesta_minima - jugador.fase_apuesta
+
         if jugador.fase_apuesta == self.apuesta_minima:
             options.append("check") 
-            if jugador.dinero > 0:
+            if jugador.dinero > 0 and max_raise > 0:
                 options.append("raise")
         else: # este caso sí o sí es cuando la apuesta del jugador es menor a la mínima
-            if jugador.dinero > self.apuesta_minima - jugador.fase_apuesta:
-                options.append("raise")
+            if jugador.dinero > monto_para_call:
                 options.append("call")
-            if jugador.dinero == self.apuesta_minima - jugador.fase_apuesta:
+                if max_raise > 0:
+                    options.append("raise")
+            if jugador.dinero == monto_para_call:
                 options.append("call")
         return options
     
+
+    def maximo_raise(self):
+        """
+        Esta función devuelve el monto de raise máximo que se puede obtener.
+        Si ya se ha alcanzado (estamos en posición ALL-IN) devolverá 0
+        """
+
+        # jugadores activos
+        jugadores_activos = [j for j in self.jugadores if j.activo_ronda]
+
+        # max raises lista vacía
+        max_raises = []
+        for jugador in jugadores_activos:
+            monto_para_call = self.apuesta_minima - jugador.fase_apuesta
+            if jugador.dinero >  monto_para_call:
+                raise_max_jugador = jugador.dinero - monto_para_call 
+                max_raises.append(raise_max_jugador)
+
+        # basta con que un jugador no pueda hacer raise para que el raise sea 0 (no se pueda)
+        if len(max_raises) == len(jugadores_activos):
+            max_raise = min(max_raises)
+        else:
+            max_raise = 0
+        
+        return max_raise
+
+
+
     def tomar_decision(self, jugador, options):
         
+        # Caso donde alguien hizo ALL IN y no tiene caso elegir
+        # es obvio que tienes que hacer check
+        # le agregamos un sleep
+        if options == ["fold", "check"]:
+            decision = "check"
+            time.sleep(1)
+            return decision
+
         decision = None
 
         # Si sólo queda un jugador en la ronda, quiero que en automático haga check
@@ -216,12 +261,18 @@ class Partida():
             self.pot += monto_para_call
 
             # Luego le preguntamos al jugador, ¿Cuánto quiere aumentar la apuesta?
-            # Debe ser un entero entre 1 y todo el dinero que tiene
+            # Debe ser un entero entre
+            # $1 y el monto máximo que pueden poner los demás jugadores
+            
+            # El raise máximo
+            max_raise = self.maximo_raise()
+
+
             monto_raise = None
             while monto_raise is None:
                 try:
-                    monto_raise = int(input(f"¿Cuánto quieres aumentar? min:$1, max:${jugador.dinero} "))
-                    if monto_raise < 1 or monto_raise > jugador.dinero:
+                    monto_raise = int(input(f"¿Cuánto quieres aumentar? min:$1, max:${max_raise} "))
+                    if monto_raise < 1 or monto_raise > max_raise:
                         monto_raise = None
                 except ValueError:
                     pass
