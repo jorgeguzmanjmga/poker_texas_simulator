@@ -6,10 +6,10 @@ from simulaciones import simulacion
 if __name__ == "__main__":
     nombres = ["Gaby", "Jorge", "Jagger", "Sopa"]
     dineros = [1000, 1000, 1000, 1000]
-    #nombres = ["Gaby", "Jorge"]
-    #dineros = [500, 500]
-    jugadores = crear_jugadores(nombres, dineros)
-    partida = Partida(jugadores)
+    bots = [True, True, True, True]
+    dificultades = [1, 2, 4, 5]
+    jugadores = crear_jugadores(nombres, dineros, bots, dificultades)
+    partida = Partida(jugadores, modo_debug=True)
 
     while len(partida.jugadores) > 1:
         print("Repartiendo cartas...")

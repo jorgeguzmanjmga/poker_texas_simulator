@@ -2,19 +2,21 @@
 from baraja_poker import generar_baraja, revolver_baraja, robar_cartas
 from evaluar_poker import mejor_mano_jugador, comparar_manos
 from itertools import combinations, cycle
+from bot import decision_bot, calcular_monto_raise
 import random
 import os
 import time
 
 class Partida():
 
-    def __init__(self, jugadores, ciega_chica=5, ciega_grande=10):
+    def __init__(self, jugadores, ciega_chica=5, ciega_grande=10, modo_debug=False):
         
         # Detalles de configuracion
         self.jugadores = jugadores
         self.dealer = random.choice(jugadores)
         self.ciega_chica = ciega_chica
         self.ciega_grande = ciega_grande
+        self.modo_debug = modo_debug
 
         # Fases de juego
         self.baraja = revolver_baraja(generar_baraja())
@@ -182,7 +184,7 @@ class Partida():
 
     def decisiones_posibles(self, jugador):
         """
-        Función que te dice que decisiones puedes tomar
+        Función que te dice qué decisiones puedes tomar
         """
         options = ["fold"] # siempre puedes retirarte
 
@@ -231,13 +233,11 @@ class Partida():
 
 
     def tomar_decision(self, jugador, options):
-        
+
         # Caso donde alguien hizo ALL IN y no tiene caso elegir
         # es obvio que tienes que hacer check
-        # le agregamos un sleep
         if options == ["fold", "check"]:
             decision = "check"
-            time.sleep(1)
             return decision
 
         decision = None
@@ -248,7 +248,12 @@ class Partida():
             return "check" if "check" in options else "call"
 
         while decision not in options:
-            decision = input("¿Qué eliges?").lower()
+            # distinguimos jugador de bot
+            if jugador.es_bot: # bot
+                decision = decision_bot(jugador, self.jugadores, options)
+            else:    # jugador
+                decision = input("¿Qué eliges?").lower()
+        
         if decision == "fold":
             jugador.activo_ronda = False
         elif decision == "check":
@@ -266,12 +271,16 @@ class Partida():
             
             # El raise máximo
             max_raise = self.maximo_raise()
-
-
             monto_raise = None
+
             while monto_raise is None:
                 try:
-                    monto_raise = int(input(f"¿Cuánto quieres aumentar? min:$1, max:${max_raise} "))
+                    print(f"¿Cuánto quieres aumentar? min:$1, max:${max_raise}")
+                    if jugador.es_bot: # bot
+                        monto_raise = calcular_monto_raise(max_raise, jugador.prob_victoria)
+                    else:    # jugador
+                        monto_raise = int(input())
+                    
                     if monto_raise < 1 or monto_raise > max_raise:
                         monto_raise = None
                 except ValueError:
@@ -287,6 +296,10 @@ class Partida():
             jugador.dinero -= monto_para_call
             jugador.fase_apuesta += monto_para_call
             self.pot += monto_para_call
+        
+        time.sleep(4)
+        print(f"{jugador.nombre} hizo {decision}")
+        time.sleep(2)
         return decision
     
     def mostrar_estado(self, jugador_turno, options):
@@ -311,8 +324,14 @@ class Partida():
             rol = self.rol_jugador(jugador)
             estado = "Activo" if jugador.activo_ronda else "Fold"
             call = max(0, self.apuesta_minima - jugador.fase_apuesta)
-            cartas = f"[{' '.join(jugador.cartas)}]"
-            win = f"{jugador.prob_victoria:.1%}" if hasattr(jugador, 'prob_victoria') else "-.-%"
+
+            if self.modo_debug == True:
+                cartas = f"[{' '.join(jugador.cartas)}]"
+                win = f"{jugador.prob_victoria:.1%}"
+            else:
+                cartas = f"[{' '.join(jugador.cartas)}]" if jugador == jugador_turno else "[?? ??]"
+                win = f"{jugador.prob_victoria:.1%}" if jugador == jugador_turno else "-"
+            
             print(f"  {jugador.nombre:<10} {rol:<6} {estado:<8} ${jugador.dinero:<7} ${jugador.fase_apuesta:<9} ${call:<5} {cartas:<16} {win:<6}")
         print(f"  {'-'*74}")
 
