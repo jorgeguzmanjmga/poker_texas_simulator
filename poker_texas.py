@@ -27,8 +27,58 @@ class Partida():
         self.pot = 0
         self.apuesta_minima = 0
         self.ultimo_raise = None
-        
 
+        # atributos de turno (requerimos persistencia en streamlit)
+        self.turno_jugador = None       # quién tiene el turno ahora
+        self.turno_orden = []           # lista ordenada de jugadores para esta ronda
+        self.turno_contador = 0         # cuántos turnos han pasado
+        self.ronda_apuestas_activa = False  # si estamos en medio de una ronda de apuestas
+        
+    def mostrar_estado(self, jugador_turno, options):
+        os.system('cls' if os.name == 'nt' else 'clear')
+        
+        # 1. ESTADO DE LA PARTIDA
+        ultimo_raise_str = f"{self.ultimo_raise.nombre} (+${self.apuesta_minima})" if self.ultimo_raise else "Ninguno"
+        print(f"\n{'='*60}")
+        print(f"  FASE: {self.fase_nombre}   |   POT: ${self.pot}   |   ÚLTIMO RAISE: {ultimo_raise_str}")
+        print(f"{'='*60}")
+
+        # 2. CARTAS COMUNITARIAS
+        cartas_mesa = [f"[ {c} ]" for c in self.comunitarias]
+        while len(cartas_mesa) < 5:
+            cartas_mesa.append("[ ?? ]")
+        print(f"\n  MESA: {' '.join(cartas_mesa)}\n")
+
+        # 3. TABLA DE JUGADORES
+        print(f"  {'Nombre':<10} {'Rol':<6} {'Estado':<8} {'Dinero':<8} {'Apostado':<10} {'Call':<6} {'Cartas':<16} {'Win%':<6}")
+        print(f"  {'-'*74}")
+        for jugador in self.jugadores:
+            rol = self.rol_jugador(jugador)
+            estado = "Activo" if jugador.activo_ronda else "Fold"
+            call = max(0, self.apuesta_minima - jugador.fase_apuesta)
+
+            if self.modo_debug:
+                cartas = f"[{' '.join(jugador.cartas)}]"
+                win = f"{jugador.prob_victoria:.1%}"
+            else:
+                cartas = f"[{' '.join(jugador.cartas)}]" if jugador == jugador_turno else "[?? ??]"
+                win = f"{jugador.prob_victoria:.1%}" if jugador == jugador_turno else "-"
+            
+            print(f"  {jugador.nombre:<10} {rol:<6} {estado:<8} ${jugador.dinero:<7} ${jugador.fase_apuesta:<9} ${call:<5} {cartas:<16} {win:<6}")
+        print(f"  {'-'*74}")
+
+        # 4. TURNO ACTUAL
+        print(f"\n{'='*60}")
+        print(f"  TURNO: {jugador_turno.nombre}")
+        print(f"  Opciones:")
+        for i, option in enumerate(options, 1):
+            if option == "call":
+                print(f"    {i}) Call ${self.apuesta_minima - jugador_turno.fase_apuesta}")
+            elif option == "raise":
+                print(f"    {i}) Raise (mín: ${self.apuesta_minima + 1})")
+            else:
+                print(f"    {i}) {option.capitalize()}")
+        print(f"{'='*60}\n")
 
     def repartir_cartas(self):
         for jugador in self.jugadores:
@@ -77,16 +127,18 @@ class Partida():
 
 
         # ciega chica
-        jug_ciega_chica.fase_apuesta += self.ciega_chica
-        jug_ciega_chica.dinero -= self.ciega_chica
+        monto_cc = min(self.ciega_chica, jug_ciega_chica.dinero)
+        jug_ciega_chica.fase_apuesta += monto_cc
+        jug_ciega_chica.dinero -= monto_cc
         
 
         # ciega grande
-        jug_ciega_grande.fase_apuesta += self.ciega_grande
-        jug_ciega_grande.dinero -= self.ciega_grande
+        monto_cg = min(self.ciega_grande, jug_ciega_grande.dinero)
+        jug_ciega_grande.fase_apuesta += monto_cg
+        jug_ciega_grande.dinero -= monto_cg
 
-        self.pot += self.ciega_chica + self.ciega_grande
-        self.apuesta_minima = self.ciega_grande
+        self.pot +=  monto_cc +  monto_cg
+        self.apuesta_minima =  monto_cg
 
 
     def siguiente_fase(self):
@@ -97,7 +149,7 @@ class Partida():
                 jugador.fase_apuesta = 0
 
         if self.fase == 3:
-            print("La partida ya ha terminado")
+            pass
         else:
             self.fase +=1
             self.fase_nombre = self.fases[self.fase]
@@ -144,7 +196,6 @@ class Partida():
         for jugador in self.jugadores:
             if jugador.dinero <= 0:
                 jugador.activo_juego = False
-                print(f"El jugador {jugador.nombre} ha sido eliminado")
 
     def reiniciar_ronda(self):
 
@@ -229,192 +280,102 @@ class Partida():
             max_raise = 0
         
         return max_raise
-
-
-
-    def tomar_decision(self, jugador, options):
-
-        # Caso donde alguien hizo ALL IN y no tiene caso elegir
-        # es obvio que tienes que hacer check
-        if options == ["fold", "check"]:
-            decision = "check"
-            return decision
-
-        decision = None
-
-        # Si sólo queda un jugador en la ronda, quiero que en automático haga check
-        jugadores_activos = [j for j in self.jugadores if j.activo_ronda]
-        if len(jugadores_activos) == 1:
-            return "check" if "check" in options else "call"
-
-        while decision not in options:
-            # distinguimos jugador de bot
-            if jugador.es_bot: # bot
-                decision = decision_bot(jugador, self.jugadores, options)
-            else:    # jugador
-                decision = input("¿Qué eliges?").lower()
-        
-        if decision == "fold":
-            jugador.activo_ronda = False
-        elif decision == "check":
-            pass
-        elif decision == "raise":
-            # Cuando hacemos raise primero hacemos lo equivalente a hacer call
-            monto_para_call = self.apuesta_minima - jugador.fase_apuesta
-            jugador.dinero -= monto_para_call
-            jugador.fase_apuesta += monto_para_call
-            self.pot += monto_para_call
-
-            # Luego le preguntamos al jugador, ¿Cuánto quiere aumentar la apuesta?
-            # Debe ser un entero entre
-            # $1 y el monto máximo que pueden poner los demás jugadores
-            
-            # El raise máximo
-            max_raise = self.maximo_raise()
-            monto_raise = None
-
-            while monto_raise is None:
-                try:
-                    print(f"¿Cuánto quieres aumentar? min:$1, max:${max_raise}")
-                    if jugador.es_bot: # bot
-                        monto_raise = calcular_monto_raise(max_raise, jugador.prob_victoria)
-                    else:    # jugador
-                        monto_raise = int(input())
-                    
-                    if monto_raise < 1 or monto_raise > max_raise:
-                        monto_raise = None
-                except ValueError:
-                    pass
-                
-            jugador.dinero -= monto_raise
-            jugador.fase_apuesta += monto_raise
-            self.pot += monto_raise
-            self.apuesta_minima += monto_raise
-            self.ultimo_raise = jugador
-        elif decision == "call":
-            monto_para_call = self.apuesta_minima - jugador.fase_apuesta
-            jugador.dinero -= monto_para_call
-            jugador.fase_apuesta += monto_para_call
-            self.pot += monto_para_call
-        
-        time.sleep(4)
-        print(f"{jugador.nombre} hizo {decision}")
-        time.sleep(2)
-        return decision
     
-    def mostrar_estado(self, jugador_turno, options):
-        os.system('cls' if os.name == 'nt' else 'clear')
-        
-        # 1. ESTADO DE LA PARTIDA
-        ultimo_raise_str = f"{self.ultimo_raise.nombre} (+${self.apuesta_minima})" if self.ultimo_raise else "Ninguno"
-        print(f"\n{'='*60}")
-        print(f"  FASE: {self.fase_nombre}   |   POT: ${self.pot}   |   ÚLTIMO RAISE: {ultimo_raise_str}")
-        print(f"{'='*60}")
 
-        # 2. CARTAS COMUNITARIAS
-        cartas_mesa = [f"[ {c} ]" for c in self.comunitarias]
-        while len(cartas_mesa) < 5:
-            cartas_mesa.append("[ ?? ]")
-        print(f"\n  MESA: {' '.join(cartas_mesa)}\n")
-
-        # 3. TABLA DE JUGADORES
-        print(f"  {'Nombre':<10} {'Rol':<6} {'Estado':<8} {'Dinero':<8} {'Apostado':<10} {'Call':<6} {'Cartas':<16} {'Win%':<6}")
-        print(f"  {'-'*74}")
-        for jugador in self.jugadores:
-            rol = self.rol_jugador(jugador)
-            estado = "Activo" if jugador.activo_ronda else "Fold"
-            call = max(0, self.apuesta_minima - jugador.fase_apuesta)
-
-            if self.modo_debug == True:
-                cartas = f"[{' '.join(jugador.cartas)}]"
-                win = f"{jugador.prob_victoria:.1%}"
-            else:
-                cartas = f"[{' '.join(jugador.cartas)}]" if jugador == jugador_turno else "[?? ??]"
-                win = f"{jugador.prob_victoria:.1%}" if jugador == jugador_turno else "-"
-            
-            print(f"  {jugador.nombre:<10} {rol:<6} {estado:<8} ${jugador.dinero:<7} ${jugador.fase_apuesta:<9} ${call:<5} {cartas:<16} {win:<6}")
-        print(f"  {'-'*74}")
-
-        # 4. TURNO ACTUAL
-        print(f"\n{'='*60}")
-        print(f"  TURNO: {jugador_turno.nombre}")
-        print(f"  Opciones:")
-        for i, option in enumerate(options, 1):
-            if option == "call":
-                print(f"    {i}) Call ${self.apuesta_minima - jugador_turno.fase_apuesta}")
-            elif option == "raise":
-                print(f"    {i}) Raise (mín: ${self.apuesta_minima + 1})")
-            else:
-                print(f"    {i}) {option.capitalize()}")
-        print(f"{'='*60}\n")
-
-
-    def ronda_apuestas(self):
-        
+    def iniciar_ronda_apuestas(self):
         # Identificamos el indice del dealer
         indice_dealer = self.jugadores.index(self.dealer)
-        
+
         # Con base al indice del dealer definimos el primer jugador que debe actuar (según la fase)
         if self.fase == 0:
-            if len(self.jugadores) == 2: # caso particular solo tenemos 2 jugadores, inicia el dealer
-                indice_inicial = indice_dealer  # dealer actúa primero
+            if len(self.jugadores) == 2:
+                indice_inicial = indice_dealer
             else:
                 indice_inicial = (indice_dealer + 3) % len(self.jugadores)
         else:
             indice_inicial = (indice_dealer + 1) % len(self.jugadores)
 
-        # Creamos una lista con los mismos jugadores reordenados para que inicie con el correcto
-        orden = self.jugadores[indice_inicial:] + self.jugadores[:indice_inicial]
-        
-        # creamos un objeto ciclo para iterar turno por turno
-        ciclo = cycle(orden)
-        
-        # Dado que es una nueva ronda el ultimo raise debe reestablecerse
+        # Guardamos el orden en el atributo (ya no es variable local)
+        self.turno_orden = self.jugadores[indice_inicial:] + self.jugadores[:indice_inicial]
+        self.turno_contador = 0
         self.ultimo_raise = None
+        self.ronda_apuestas_activa = True
 
-        # Variable turnos nos servirá para saber en qué momento han participado (tomado decisión) todos
-        turnos = 0
+        # Avanzamos hasta el primer jugador activo
+        self.siguiente_jugador_activo()
 
-        # Medimos jugadores activos al iniciar la ronda (que tenga sentido con turnos)
+
+    def siguiente_jugador_activo(self):
+        """
+        Avanza turno_jugador al siguiente jugador activo en turno_orden.
+        Si la ronda debe terminar, setea ronda_apuestas_activa = False.
+        """
+        jugadores_activos = [j for j in self.jugadores if j.activo_ronda]
+
+        # Solo queda un jugador
+        if len(jugadores_activos) == 1:
+            self.ronda_apuestas_activa = False
+            return
+
+        # Buscamos el siguiente jugador activo en el orden
+        n = len(self.turno_orden)
+        for i in range(n):
+            indice = (self.turno_contador) % n  # no incrementamos aún, solo miramos
+            candidato = self.turno_orden[indice]
+            if candidato.activo_ronda:
+                self.turno_jugador = candidato
+                return
+            self.turno_contador += 1  # saltamos inactivos sin contar turno
+
+
+    def avanzar_turno(self, decision, monto=None):
+        jugador = self.turno_jugador
+
+        # Procesamos la decisión
+        if decision == "fold":
+            jugador.activo_ronda = False
+        elif decision == "check":
+            pass
+        elif decision == "call":
+            monto_para_call = self.apuesta_minima - jugador.fase_apuesta
+            jugador.dinero -= monto_para_call
+            jugador.fase_apuesta += monto_para_call
+            self.pot += monto_para_call
+        elif decision == "raise":
+            monto_para_call = self.apuesta_minima - jugador.fase_apuesta
+            jugador.dinero -= monto_para_call
+            jugador.fase_apuesta += monto_para_call
+            self.pot += monto_para_call
+            jugador.dinero -= monto
+            jugador.fase_apuesta += monto
+            self.pot += monto
+            self.apuesta_minima += monto
+            self.ultimo_raise = jugador
+
+        # Avanzamos el contador
+        self.turno_contador += 1
+
+        # Verificamos si la ronda terminó
         jugadores_activos = [j for j in self.jugadores if j.activo_ronda]
         num_activos = len(jugadores_activos)
-        while True:
-            # Empezamos con el jugador que sigue en el ciclo
-            jugador = next(ciclo)
-            
-            # el jugador no está activo, pasamos al siguiente
-            if not jugador.activo_ronda:
-                continue
 
-            # Aumentamos el contador de turnos
-            turnos += 1
+        if len(jugadores_activos) == 1:
+            self.ronda_apuestas_activa = False
+            return
 
-            # Primero verificar que todos hayan jugado
-            if turnos > num_activos:
-                # nadie hizo raise
-                if self.ultimo_raise == None: 
-                    return True
-                else: 
-                    # alguien hizo raise, checa que regresó al mismo jugador
-                    if self.ultimo_raise == jugador:
-                        return True    
-            # ya sólo queda un jugador, entonces no tiene caso ronda apuestas 
-            if len(jugadores_activos) == 1: 
-                return False
-            
-            
-            # Calculamos las opciones posibles para el jugador activo
-            options = self.decisiones_posibles(jugador)
+        if self.turno_contador > num_activos:
+            if self.ultimo_raise is None:
+                self.ronda_apuestas_activa = False
+                return
+            elif self.ultimo_raise == self.turno_orden[self.turno_contador % len(self.turno_orden)]:
+                self.ronda_apuestas_activa = False
+                return
 
-            # Usamos la función mostrar estado para visualizar y jugar
-            self.mostrar_estado(jugador, options)
+        # Si la ronda sigue, avanzamos al siguiente
+        self.siguiente_jugador_activo()
 
-            # Guardamos la decisión tomada
-            decision = self.tomar_decision(jugador, options)
 
-            # Si la decisión es raise hay que actualizar al ultimo raiser
-            if decision == "raise":
-                self.ultimo_raise = jugador
+
     
             
 
