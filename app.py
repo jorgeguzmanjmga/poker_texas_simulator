@@ -11,6 +11,13 @@ import time
 if "estado" not in st.session_state:
     st.session_state["estado"] = "inicio"
 
+# ── BOTÓN VOLVER A INICIO (visible en todos los estados excepto inicio) ──
+if st.session_state["estado"] != "inicio":
+    with st.sidebar:
+        st.markdown("### ⚙️ Opciones")
+        if st.button("🏠 Volver a Inicio", use_container_width=True):
+            st.session_state.clear()
+            st.rerun()
 # ── INICIO ──
 if st.session_state["estado"] == "inicio":
     st.markdown("""
