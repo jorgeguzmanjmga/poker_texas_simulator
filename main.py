@@ -39,7 +39,7 @@ if __name__ == "__main__":
                     decision = decision_bot(jugador, partida.jugadores, options)
                     monto = None
                     if decision == "raise":
-                        monto = calcular_monto_raise(partida.maximo_raise(), jugador.prob_victoria)
+                        monto = calcular_monto_raise(partida.maximo_raise(), jugador.prob_victoria, jugador.dificultad_bot)
                     import time
                     time.sleep(1)
                     print(f"{jugador.nombre} hizo {decision}")
