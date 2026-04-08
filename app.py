@@ -217,6 +217,44 @@ elif st.session_state["estado"] == "resultado":
 
     if st.button("Siguiente ronda"):
         partida.eliminar_jugadores()
-        partida.reiniciar_ronda()
-        st.session_state["estado"] = "repartiendo"
+        
+        jugador_humano = next(j for j in partida.jugadores if not j.es_bot)
+        jugadores_activos = [j for j in partida.jugadores if j.activo_juego]
+
+        if not jugador_humano.activo_juego:
+            st.session_state["estado"] = "derrota"
+        elif len(jugadores_activos) == 1:
+            st.session_state["estado"] = "victoria"
+        else:
+            partida.reiniciar_ronda()
+            st.session_state["estado"] = "repartiendo"
+        
+        st.rerun()
+
+# ── DERROTA ──
+elif st.session_state["estado"] == "derrota":
+    st.markdown("""
+        <div style='text-align:center; padding:40px;'>
+            <div style='font-size:60px;'>😔</div>
+            <div style='font-size:36px; font-weight:800; color:#991b1b;'>¡Has perdido!</div>
+            <div style='font-size:18px; color:#64748B; margin-top:10px;'>Te quedaste sin fichas. Mejor suerte la próxima vez.</div>
+        </div>
+    """, unsafe_allow_html=True)
+    if st.button("🏠 Volver a Inicio", use_container_width=True):
+        st.session_state.clear()
+        st.rerun()
+
+# ── VICTORIA ──
+elif st.session_state["estado"] == "victoria":
+    partida = st.session_state["partida"]
+    jugador_humano = next(j for j in partida.jugadores if not j.es_bot)
+    st.markdown(f"""
+        <div style='text-align:center; padding:40px;'>
+            <div style='font-size:60px;'>🏆</div>
+            <div style='font-size:36px; font-weight:800; color:#1a7a1a;'>¡Felicidades, {jugador_humano.nombre}!</div>
+            <div style='font-size:18px; color:#64748B; margin-top:10px;'>Eliminaste a todos los rivales y ganaste la partida.</div>
+        </div>
+    """, unsafe_allow_html=True)
+    if st.button("🏠 Volver a Inicio", use_container_width=True):
+        st.session_state.clear()
         st.rerun()

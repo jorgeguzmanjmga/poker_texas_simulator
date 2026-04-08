@@ -38,7 +38,15 @@ def render_jugador_bot(jugador, partida, activo=True):
         return '<div style="width:150px; height:100px;"></div>'
     
     rol = partida.rol_jugador(jugador)
-    nombre_str = f"{jugador.nombre} {rol}" if activo else f"<s style='color:#999'>{jugador.nombre}</s>"
+
+    if not jugador.activo_juego:
+        html = "<div style='text-align:center; padding:8px; opacity:0.4;'>"
+        html += f"<div style='font-size:13px; font-weight:bold;'>{jugador.nombre}</div>"
+        html += "<div style='font-size:12px; color:#e00; font-weight:bold;'>❌ Eliminado</div>"
+        html += "</div>"
+        return html
+
+    nombre_str = f"{jugador.nombre} {rol}"
     estado_str = "Fold" if not jugador.activo_ronda else ""
 
     if partida.mostrar_cartas_showdown and jugador.activo_ronda:
