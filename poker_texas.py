@@ -242,6 +242,7 @@ class Partida():
         self.pot = 0
         self.apuesta_minima = 0
         self.ultimo_raise = None
+        self.mostrar_cartas_showdown = False  # para que las cartas vuelvan a ocultarse al iniciar nueva ronda...
 
 
 

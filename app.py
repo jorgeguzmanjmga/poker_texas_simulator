@@ -44,6 +44,7 @@ if st.session_state["estado"] == "inicio":
                 "Experto": 5
             }
             seleccion = st.selectbox("Dificultad de los Bots:", list(opciones_dificultad.keys()), index=2)
+            modo_debug = st.checkbox("🐛 Modo Debug (ver cartas y probabilidades de todos)")
             dificultad_elegida = opciones_dificultad[seleccion]
 
         with col2:
@@ -69,7 +70,7 @@ if st.session_state["estado"] == "inicio":
                     jugadores = crear_jugadores(participantes, dineros, bots, dificultades)
                     random.shuffle(jugadores)
                     
-                    st.session_state["partida"] = Partida(jugadores, modo_debug=True)
+                    st.session_state["partida"] = Partida(jugadores, modo_debug=modo_debug)
                     st.session_state["estado"] = "repartiendo"
                     st.rerun()
 
